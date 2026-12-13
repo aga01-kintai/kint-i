@@ -1,2 +1,251 @@
-勤務入力アプリ
-GitHub Pages 動作確認
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>勤務入力アプリ</title>
+
+<style>
+body{
+    font-family:sans-serif;
+    background:#f5f5f5;
+    margin:0;
+}
+.container{
+    max-width:600px;
+    margin:auto;
+    padding:15px;
+}
+.card{
+    background:#fff;
+    padding:15px;
+    border-radius:10px;
+    margin-bottom:15px;
+    box-shadow:0 2px 4px rgba(0,0,0,.1);
+}
+label{
+    display:block;
+    margin-top:10px;
+    font-weight:bold;
+}
+input,textarea{
+    width:100%;
+    box-sizing:border-box;
+    padding:10px;
+    font-size:16px;
+}
+.time-row{
+    display:flex;
+    gap:8px;
+}
+.time-row input{
+    flex:1;
+}
+button{
+    border:none;
+    padding:10px;
+    border-radius:6px;
+    cursor:pointer;
+}
+.now-btn{
+    background:#0078d4;
+    color:#fff;
+}
+.save-btn{
+    background:#28a745;
+    color:#fff;
+    width:100%;
+    margin-top:15px;
+}
+.item{
+    border:1px solid #ddd;
+    padding:10px;
+    margin-top:10px;
+    border-radius:6px;
+}
+.total{
+    font-size:18px;
+    font-weight:bold;
+    color:#0078d4;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="card">
+<h2>勤務入力アプリ</h2>
+
+<label>日付</label>
+<input type="date" id="date">
+
+<label>出勤時刻</label>
+<div class="time-row">
+<input type="time" id="start" value="08:30">
+<button class="now-btn" type="button" onclick="setNow('start')">
+現在時刻
+</button>
+</div>
+
+<label>退勤時刻</label>
+<div class="time-row">
+<input type="time" id="end" value="18:30">
+<button class="now-btn" type="button" onclick="setNow('end')">
+現在時刻
+</button>
+</div>
+
+<label>業務内容・現場名</label>
+<input type="text" id="work">
+
+<label>残業時間</label>
+<input type="text" id="ot">
+
+<label>備考</label>
+<textarea id="memo" rows="3"></textarea>
+
+<button class="save-btn" onclick="saveRecord()">
+登録
+</button>
+</div>
+
+<div class="card">
+月間残業時間
+<div class="total" id="totalOt">0:00</div>
+</div>
+
+<div class="card">
+<h3>登録一覧</h3>
+<div id="list"></div>
+</div>
+
+</div>
+
+<script>
+
+let records =
+JSON.parse(localStorage.getItem("kintai")) || [];
+
+document
+.getElementById("end")
+.addEventListener("change",calcOt);
+
+function setNow(id){
+
+ const now = new Date();
+
+ const hh =
+ String(now.getHours()).padStart(2,"0");
+
+ const mm =
+ String(now.getMinutes()).padStart(2,"0");
+
+ document.getElementById(id).value =
+ hh + ":" + mm;
+
+ calcOt();
+}
+
+function calcOt(){
+
+ const end =
+ document.getElementById("end").value;
+
+ if(!end) return;
+
+ const [h,m] =
+ end.split(":").map(Number);
+
+ const regular =
+ 18*60+30;
+
+ const endMin =
+ h*60+m;
+
+ const ot =
+ Math.max(0,endMin-regular);
+
+ const hh =
+ Math.floor(ot/60);
+
+ const mm =
+ String(ot%60).padStart(2,"0");
+
+ document.getElementById("ot").value =
+ hh + ":" + mm;
+}
+
+function saveRecord(){
+
+ const rec = {
+   date:date.value,
+   start:start.value,
+   end:end.value,
+   work:work.value,
+   ot:ot.value,
+   memo:memo.value
+ };
+
+ if(!rec.date){
+   alert("日付を入力してください");
+   return;
+ }
+
+ records.push(rec);
+
+ localStorage.setItem(
+   "kintai",
+   JSON.stringify(records)
+ );
+
+ render();
+}
+
+function render(){
+
+ const list =
+ document.getElementById("list");
+
+ list.innerHTML = "";
+
+ let total = 0;
+
+ records.forEach(r=>{
+
+   const div =
+   document.createElement("div");
+
+   div.className="item";
+
+   div.innerHTML=
+   "<b>"+r.date+"</b><br>"+
+   r.start+" ～ "+r.end+"<br>"+
+   r.work+"<br>"+
+   "残業 "+r.ot+"<br>"+
+   r.memo;
+
+   list.appendChild(div);
+
+   const p =
+   r.ot.split(":");
+
+   total +=
+   Number(p[0])*60+
+   Number(p[1]);
+ });
+
+ document.getElementById("totalOt")
+ .textContent =
+ Math.floor(total/60)+":"+
+ String(total%60).padStart(2,"0");
+}
+
+calcOt();
+render();
+
+</script>
+
+</body>
+</html>
