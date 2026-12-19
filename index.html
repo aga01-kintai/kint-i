@@ -132,19 +132,20 @@ async function exportExcel(){let employeeName=$('employeeName').value.trim();if(
   // Microsoft Graph OneDrive AppFolder integration (delegated, least privilege).
   const msalConfig={auth:{clientId:'c144556d-f68f-483c-ab46-7b80e6ad1dde',authority:'https://login.microsoftonline.com/common',redirectUri:'https://aga01-kintai.github.io/kint-i/'},cache:{cacheLocation:'sessionStorage'}};
   const graphScopes=['User.Read','Files.ReadWrite.AppFolder'];
+  const mobileAuth=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const graphBase='https://graph.microsoft.com/v1.0/me/drive/special/approot';
   let msalApp=null,activeAccount=null,remoteEtag=null,remoteExists=false,cloudReady=false,cloudBusy=false;
   const syncMsg=text=>$('syncStatus').textContent=text;
   function cloudUi(){ $('syncUser').textContent=activeAccount?'ログイン中: '+(activeAccount.username||activeAccount.name):'未ログイン'; $('cloudLoad').disabled=!activeAccount||cloudBusy;$('cloudSave').disabled=!activeAccount||cloudBusy; }
   async function initCloud(){
     if(!window.msal){syncMsg('Microsoft認証ライブラリを読み込めません。ネットワークやEdgeの追跡防止設定を確認してください。');cloudUi();return;}
-    try{msalApp=new msal.PublicClientApplication(msalConfig);await msalApp.handleRedirectPromise();activeAccount=msalApp.getAllAccounts()[0]||null;cloudUi();if(activeAccount)syncMsg('ログイン済みです。OneDriveの勤務データを読み込んでください。');}
+    try{msalApp=new msal.PublicClientApplication(msalConfig);const redirectResult=await msalApp.handleRedirectPromise();activeAccount=(redirectResult&&redirectResult.account)||msalApp.getAllAccounts()[0]||null;if(activeAccount)msalApp.setActiveAccount(activeAccount);cloudUi();if(activeAccount)syncMsg('ログイン済みです。OneDriveの勤務データを読み込んでください。');}
     catch(e){syncMsg('ログイン初期化エラー: '+e.message);}
   }
   async function token(){
     if(!activeAccount)throw Error('先にログインしてください。');
     try{return (await msalApp.acquireTokenSilent({account:activeAccount,scopes:graphScopes})).accessToken;}
-    catch(e){return (await msalApp.acquireTokenPopup({account:activeAccount,scopes:graphScopes})).accessToken;}
+    catch(e){if(mobileAuth){await msalApp.acquireTokenRedirect({account:activeAccount,scopes:graphScopes});throw Error('Microsoft認証画面に移動します。戻った後、もう一度操作してください。');}return (await msalApp.acquireTokenPopup({account:activeAccount,scopes:graphScopes})).accessToken;}
   }
   async function graph(path,options={}){
     const access=await token();const res=await fetch(graphBase+path,{...options,headers:{Authorization:'Bearer '+access,...(options.headers||{})}});
@@ -163,10 +164,10 @@ async function exportExcel(){let employeeName=$('employeeName').value.trim();if(
   }
   async function withCloud(task){if(cloudBusy)return;cloudBusy=true;cloudUi();try{await task();}catch(e){syncMsg('エラー: '+e.message);}finally{cloudBusy=false;cloudUi();}}
   $('msLogin').onclick=async()=>{
-    try{if(!msalApp)throw Error('認証ライブラリの読み込み・初期化に失敗しました。画面のエラーを確認してください。');const result=await msalApp.loginPopup({scopes:graphScopes,prompt:'select_account'});activeAccount=result.account;remoteEtag=null;remoteExists=false;cloudReady=false;cloudUi();syncMsg('ログインしました。まずOneDriveのデータを確認してください。');}
+    try{if(!msalApp)throw Error('認証ライブラリの読み込み・初期化に失敗しました。画面のエラーを確認してください。');if(mobileAuth){await msalApp.loginRedirect({scopes:graphScopes,prompt:'select_account'});return;}const result=await msalApp.loginPopup({scopes:graphScopes,prompt:'select_account'});activeAccount=result.account;msalApp.setActiveAccount(activeAccount);remoteEtag=null;remoteExists=false;cloudReady=false;cloudUi();syncMsg('ログインしました。まずOneDriveのデータを確認してください。');}
     catch(e){syncMsg('ログインできません: '+e.message);}
   };
-  $('msLogout').onclick=async()=>{if(!msalApp||!activeAccount)return;try{await msalApp.logoutPopup({account:activeAccount,postLogoutRedirectUri:msalConfig.auth.redirectUri});}catch(e){}activeAccount=null;cloudReady=false;remoteEtag=null;cloudUi();syncMsg('ログアウトしました。');};
+  $('msLogout').onclick=async()=>{if(!msalApp||!activeAccount)return;try{if(mobileAuth){await msalApp.logoutRedirect({account:activeAccount,postLogoutRedirectUri:msalConfig.auth.redirectUri});return;}await msalApp.logoutPopup({account:activeAccount,postLogoutRedirectUri:msalConfig.auth.redirectUri});}catch(e){}activeAccount=null;cloudReady=false;remoteEtag=null;cloudUi();syncMsg('ログアウトしました。');};
   $('cloudLoad').onclick=()=>withCloud(async()=>{
     const remote=await getRemote();remoteExists=remote.exists;remoteEtag=remote.etag;cloudReady=true;
     if(!remote.exists){syncMsg('OneDriveに勤務データはありません。現在の端末の記録を初回保存できます。');return;}
